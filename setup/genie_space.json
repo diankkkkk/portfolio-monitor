@@ -1,0 +1,271 @@
+{
+  "title": "Ironshore Portfolio Analytics",
+  "description": "Portfolio company KPIs, covenant tests, fund NAV and total public plus private credit exposure for the fictional Ironshore Capital Partners. Totals come from governed metric views. Demonstration data.",
+  "serialized_space": {
+    "version": 2,
+    "data_sources": {
+      "tables": [
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_concentration_limits",
+          "description": [
+            "Charles River funded-exposure limits: BORROWER and SPONSOR scope, USD millions, warning at warning_pct of the limit."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_covenant_compliance",
+          "description": [
+            "Row level detail: one row per covenant test per company per quarter, with threshold, tested value, headroom and result. Use it to list individual tests. For counts use gold_covenant_metrics."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_covenant_metrics",
+          "description": [
+            "Governed metric view for covenant tests. Use it for every count: MEASURE(covenant_tests), MEASURE(breached_tests), MEASURE(watch_tests), MEASURE(companies_in_breach), MEASURE(companies_on_watch), MEASURE(min_headroom_pct), grouped by quarter, company_name, fund_name, sector or covenant_name. The app, the SQL alerts and the AI/BI dashboard read the same view."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_credit_agreement_amendments",
+          "description": [
+            "Executed credit agreement amendments. They apply only to test periods on or after effective_for_periods_from."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_credit_exposure",
+          "description": [
+            "Row level detail: one row per public position or private facility per as_of_date. Use it only to list individual positions or facilities. For totals use the metric view gold_exposure_metrics."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_document_ingestion_log",
+          "description": [
+            "Quarterly lender package documents received per company per quarter."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_exposure_metrics",
+          "description": [
+            "Governed metric view for total credit exposure. Use it for every total, sum or count: MEASURE(funded_exposure_usd_m), MEASURE(undrawn_commitments_usd_m), MEASURE(public_exposure_usd_m), MEASURE(private_exposure_usd_m), MEASURE(borrowers), MEASURE(books), MEASURE(recon_breaks), MEASURE(open_recon_breaks), grouped by as_of_date, borrower_name, entity_id, sponsor_name, book, sector or account_name. The app, the SQL alert and the AI/BI dashboard read the same view."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_exposure_recon_breaks",
+          "description": [
+            "Private facilities where Charles River IBOR and State Street loan administration funded balances differ."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_exposure_report_register",
+          "description": [
+            "Published total credit exposure reports with the figures as issued (USD millions)."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_fund_metrics",
+          "description": [
+            "Governed metric view for fund NAV and the multiple on private holdings: MEASURE(total_nav_usd_m), MEASURE(pe_market_value_usd_m), MEASURE(pe_cost_basis_usd_m), MEASURE(pe_moic), grouped by fund_name."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_fund_performance",
+          "description": [
+            "Fund NAV and private holdings by fund from the State Street accounting book of record snapshot."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_mgmt_commentary_themes",
+          "description": [
+            "Management commentary themes and sentiment per company per quarter, from the quarterly management letters (prepared fields)."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_portfolio_companies",
+          "description": [
+            "Portfolio company reference: sector, fund, entry terms, deal team lead."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_portfolio_health_scorecard",
+          "description": [
+            "One row per company per quarter with status (Action Required, Watch, On Track), derived in the pipeline from covenant tests."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_portfolio_kpis_quarterly",
+          "description": [
+            "Row level detail: one row per portfolio company per quarter. Amounts are USD millions. Use it to list or rank companies. For portfolio totals and ratios use gold_portfolio_metrics."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_portfolio_metrics",
+          "description": [
+            "Governed metric view for portfolio company KPIs, USD millions, last twelve months. MEASURE(portfolio_leverage) and MEASURE(portfolio_interest_coverage) are totals over totals, not a mean of company ratios. Also MEASURE(companies), MEASURE(revenue_ltm_usd_m), MEASURE(ebitda_ltm_usd_m), MEASURE(total_debt_usd_m), MEASURE(companies_action_required), MEASURE(companies_watch_no_breach), MEASURE(companies_on_track)."
+          ]
+        },
+        {
+          "identifier": "__CATALOG__.portfolio_monitor.gold_position_intelligence",
+          "description": [
+            "Charles River positions reconciled to State Street, Bloomberg and the security master."
+          ]
+        }
+      ]
+    },
+    "instructions": {
+      "text_instructions": [
+        {
+          "id": "98eb002f959442f2ba6b13ada4a9912f",
+          "content": [
+            "Demonstration data for the fictional Ironshore Capital Partners. Show executed SQL and state the quarter or as_of_date.\n",
+            "Exposure amounts are USD millions. Company KPIs (revenue, EBITDA, debt) are USD millions, last twelve months. Fund NAV and position amounts in gold_fund_performance and gold_position_intelligence are USD.\n",
+            "For exposure, use 2026-03-31 as the latest as_of_date unless a date is supplied, and always filter to a single as_of_date. For company and covenant questions, use Q1 2026 as the latest quarter unless one is supplied.\n",
+            "Every total, sum or count of exposure comes from the metric view gold_exposure_metrics using MEASURE(). Do not SUM gold_credit_exposure for totals. Use gold_credit_exposure only to list individual positions or facilities.\n",
+            "A metric view cannot be joined directly. Aggregate with MEASURE() in a CTE first, then join that result to gold_concentration_limits.\n",
+            "Total exposure means funded exposure (public market value plus private funded balance). Report undrawn commitments separately.\n",
+            "Sponsor exposure = MEASURE(funded_exposure_usd_m) grouped by sponsor_name, compared with gold_concentration_limits where scope = 'SPONSOR'. Borrower exposure = the same measure grouped by entity_id and borrower_name, compared with scope = 'BORROWER'.\n",
+            "For what a published report showed, or exposure as known on a past date, call __CATALOG__.portfolio_monitor.gold_credit_exposure_as_known(DATE 'yyyy-mm-dd', TIMESTAMP 'yyyy-mm-dd hh:mm:ss'). That function reads the stored history, so sums over its result are correct.\n",
+            "Every count of covenant tests, breaches or companies in breach comes from gold_covenant_metrics using MEASURE(). A company is in breach when any of its covenant tests is in breach for the quarter.\n",
+            "Portfolio leverage and interest coverage come from gold_portfolio_metrics using MEASURE(). Do not average company ratios.\n"
+          ]
+        }
+      ],
+      "example_question_sqls": [
+        {
+          "id": "23e7e7d13f464233ba27443460138c3a",
+          "question": [
+            "Which borrowers do we hold in both the public and private books?"
+          ],
+          "sql": [
+            "SELECT borrower_name, ROUND(MEASURE(public_exposure_usd_m), 3) AS public_usd_m,\n",
+            "       ROUND(MEASURE(private_exposure_usd_m), 3) AS private_usd_m,\n",
+            "       ROUND(MEASURE(funded_exposure_usd_m), 3) AS funded_usd_m\n",
+            "FROM __CATALOG__.portfolio_monitor.gold_exposure_metrics\n",
+            "WHERE as_of_date = DATE'2026-03-31'\n",
+            "GROUP BY borrower_name\n",
+            "HAVING MEASURE(books) = 2\n",
+            "ORDER BY funded_usd_m DESC\n"
+          ]
+        },
+        {
+          "id": "2bbb52f378f745679e098ef60a129b9a",
+          "question": [
+            "Which borrowers are closest to or over the single borrower limit?"
+          ],
+          "sql": [
+            "WITH exposure AS (\n",
+            "  SELECT entity_id, borrower_name, MEASURE(funded_exposure_usd_m) AS funded_usd_m,\n",
+            "         MEASURE(public_exposure_usd_m) AS public_usd_m, MEASURE(private_exposure_usd_m) AS private_usd_m\n",
+            "  FROM __CATALOG__.portfolio_monitor.gold_exposure_metrics\n",
+            "  WHERE as_of_date = DATE'2026-03-31'\n",
+            "  GROUP BY entity_id, borrower_name\n",
+            ")\n",
+            "SELECT e.borrower_name, ROUND(e.public_usd_m, 3) AS public_usd_m, ROUND(e.private_usd_m, 3) AS private_usd_m,\n",
+            "       ROUND(e.funded_usd_m, 3) AS funded_usd_m, l.limit_usd_m,\n",
+            "       ROUND(e.funded_usd_m - l.limit_usd_m, 3) AS over_limit_usd_m\n",
+            "FROM exposure e\n",
+            "CROSS JOIN (SELECT limit_usd_m FROM __CATALOG__.portfolio_monitor.gold_concentration_limits WHERE scope = 'BORROWER') l\n",
+            "ORDER BY e.funded_usd_m DESC\n"
+          ]
+        },
+        {
+          "id": "60cfb02f015a42cfbdec05ed2a0df747",
+          "question": [
+            "Which sponsors are over their concentration limit as of Q1 2026, and by how much?"
+          ],
+          "sql": [
+            "WITH exposure AS (\n",
+            "  SELECT sponsor_name, MEASURE(funded_exposure_usd_m) AS funded_usd_m\n",
+            "  FROM __CATALOG__.portfolio_monitor.gold_exposure_metrics\n",
+            "  WHERE as_of_date = DATE'2026-03-31' AND sponsor_name IS NOT NULL\n",
+            "  GROUP BY sponsor_name\n",
+            ")\n",
+            "SELECT e.sponsor_name, ROUND(e.funded_usd_m, 3) AS funded_usd_m, l.limit_usd_m,\n",
+            "       ROUND(e.funded_usd_m - l.limit_usd_m, 3) AS over_limit_usd_m\n",
+            "FROM exposure e\n",
+            "CROSS JOIN (SELECT limit_usd_m FROM __CATALOG__.portfolio_monitor.gold_concentration_limits WHERE scope = 'SPONSOR') l\n",
+            "WHERE e.funded_usd_m > l.limit_usd_m\n",
+            "ORDER BY over_limit_usd_m DESC\n"
+          ]
+        },
+        {
+          "id": "931593af82ba49199884943eb2be2320",
+          "question": [
+            "Rebuild the Q4 2025 total credit exposure report as it was published"
+          ],
+          "sql": [
+            "SELECT book, ROUND(SUM(funded_exposure_usd_m),3) AS funded_usd_m, COUNT_IF(is_stale) AS stale_facilities\n",
+            "FROM __CATALOG__.portfolio_monitor.gold_credit_exposure_as_known(DATE'2025-12-31', TIMESTAMP'2026-01-30 17:00:00')\n",
+            "GROUP BY book"
+          ]
+        },
+        {
+          "id": "9638c87dc5644acabd9d9e6cf08b1520",
+          "question": [
+            "How many reconciliation breaks are open and what are they worth?"
+          ],
+          "sql": [
+            "SELECT as_of_date, MEASURE(open_recon_breaks) AS open_breaks, MEASURE(recon_breaks) AS breaks,\n",
+            "       ROUND(MEASURE(recon_break_usd_m), 2) AS break_usd_m\n",
+            "FROM __CATALOG__.portfolio_monitor.gold_exposure_metrics\n",
+            "WHERE as_of_date = DATE'2026-03-31'\n",
+            "GROUP BY as_of_date\n"
+          ]
+        },
+        {
+          "id": "a1c0de0000000000000000000000c001",
+          "question": [
+            "How many covenant tests were in breach in Q1 2026 and across how many companies?"
+          ],
+          "sql": [
+            "SELECT MEASURE(breached_tests) AS breached_tests, MEASURE(companies_in_breach) AS companies_in_breach\n",
+            "FROM __CATALOG__.portfolio_monitor.gold_covenant_metrics\n",
+            "WHERE quarter = 'Q1 2026'\n"
+          ]
+        },
+        {
+          "id": "a1c0de0000000000000000000000c002",
+          "question": [
+            "What is portfolio leverage and interest coverage by quarter?"
+          ],
+          "sql": [
+            "SELECT quarter_end_date, quarter, ROUND(MEASURE(portfolio_leverage), 2) AS portfolio_leverage,\n",
+            "       ROUND(MEASURE(portfolio_interest_coverage), 2) AS portfolio_interest_coverage\n",
+            "FROM __CATALOG__.portfolio_monitor.gold_portfolio_metrics\n",
+            "GROUP BY quarter_end_date, quarter\n",
+            "ORDER BY quarter_end_date\n"
+          ]
+        },
+        {
+          "id": "baf33f735de44c5f9301bb8cee9eb89e",
+          "question": [
+            "What is our total funded exposure by sponsor and how does it compare with the sponsor limit?"
+          ],
+          "sql": [
+            "WITH exposure AS (\n",
+            "  SELECT sponsor_name, MEASURE(funded_exposure_usd_m) AS funded_usd_m, MEASURE(borrowers) AS borrowers\n",
+            "  FROM __CATALOG__.portfolio_monitor.gold_exposure_metrics\n",
+            "  WHERE as_of_date = DATE'2026-03-31' AND sponsor_name IS NOT NULL\n",
+            "  GROUP BY sponsor_name\n",
+            ")\n",
+            "SELECT e.sponsor_name, e.borrowers, ROUND(e.funded_usd_m, 3) AS funded_usd_m, l.limit_usd_m,\n",
+            "       ROUND(e.funded_usd_m - l.limit_usd_m, 3) AS over_limit_usd_m\n",
+            "FROM exposure e\n",
+            "CROSS JOIN (SELECT limit_usd_m FROM __CATALOG__.portfolio_monitor.gold_concentration_limits WHERE scope = 'SPONSOR') l\n",
+            "ORDER BY e.funded_usd_m DESC\n"
+          ]
+        },
+        {
+          "id": "f389e5fb99db44b8bcdfb394caff64fa",
+          "question": [
+            "What is total funded exposure and undrawn commitments by book?"
+          ],
+          "sql": [
+            "SELECT book, ROUND(MEASURE(funded_exposure_usd_m), 3) AS funded_usd_m,\n",
+            "       ROUND(MEASURE(undrawn_commitments_usd_m), 3) AS undrawn_usd_m, MEASURE(borrowers) AS borrowers\n",
+            "FROM __CATALOG__.portfolio_monitor.gold_exposure_metrics\n",
+            "WHERE as_of_date = DATE'2026-03-31'\n",
+            "GROUP BY book\n"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" class="light">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/ironshore-mark.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <title>Ironshore Capital Partners - Portfolio Monitor</title>
+    <!-- Page background before the theme layer loads, so neither theme flashes the other. -->
+    <style>html,body{background:#F4F6F9}html.dark,html.dark body{background:#0B1621}</style>
+    <script>
+      // Theme before first paint: the stored choice (src/lib/theme.ts), else the OS setting. Display preference only.
+      (function () {
+        var t = null
+        try { t = localStorage.getItem('ironshore_theme') } catch (e) {}
+        if (t !== 'light' && t !== 'dark') t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        document.documentElement.className = t
+      })()
+    </script>
+  </head>
+  <body class="bg-surface-0 text-slate-200 antialiased">
+    <!-- Theme layer: linked in <body> so it loads after Vite's CSS and its utility remaps win. -->
+    <link rel="stylesheet" href="/brand/ironshore-theme.css" />
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

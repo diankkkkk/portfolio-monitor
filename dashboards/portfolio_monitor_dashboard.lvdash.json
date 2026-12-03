@@ -1,0 +1,1356 @@
+{
+  "datasets": [
+    {
+      "name": "portfolio_kpis",
+      "displayName": "Portfolio KPIs, latest quarter (portfolio_metrics, covenant_metrics, fund_metrics)",
+      "queryLines": [
+        "WITH latest AS (SELECT MAX(quarter_end_date) AS quarter_end_date FROM gold_portfolio_kpis_quarterly),\n",
+        "portfolio AS (\n",
+        "  SELECT quarter,\n",
+        "         MEASURE(companies)                          AS companies,\n",
+        "         ROUND(MEASURE(ebitda_ltm_usd_m), 1)         AS ebitda_ltm_usd_m,\n",
+        "         MEASURE(ebitda_ltm_usd_m) * 1000000         AS ebitda_ltm_usd,\n",
+        "         ROUND(MEASURE(portfolio_leverage), 2)       AS portfolio_leverage,\n",
+        "         ROUND(MEASURE(portfolio_interest_coverage), 2) AS portfolio_interest_coverage,\n",
+        "         MEASURE(companies_action_required)          AS companies_action_required,\n",
+        "         MEASURE(companies_watch_no_breach)          AS companies_watch_no_breach\n",
+        "  FROM gold_portfolio_metrics\n",
+        "  WHERE quarter_end_date = (SELECT quarter_end_date FROM latest)\n",
+        "  GROUP BY quarter\n",
+        "),\n",
+        "covenants AS (\n",
+        "  SELECT quarter, MEASURE(breached_tests) AS breached_tests, MEASURE(watch_tests) AS watch_tests,\n",
+        "         MEASURE(covenant_tests) AS covenant_tests\n",
+        "  FROM gold_covenant_metrics\n",
+        "  WHERE quarter_end_date = (SELECT quarter_end_date FROM latest)\n",
+        "  GROUP BY quarter\n",
+        "),\n",
+        "funds AS (\n",
+        "  SELECT ROUND(MEASURE(total_nav_usd_m), 1) AS total_nav_usd_m, MEASURE(total_nav_usd_m) * 1000000 AS total_nav_usd, ROUND(MEASURE(pe_moic), 2) AS pe_moic\n",
+        "  FROM gold_fund_metrics\n",
+        ")\n",
+        "SELECT p.*, c.breached_tests, c.watch_tests, c.covenant_tests, f.total_nav_usd_m, f.total_nav_usd, f.pe_moic\n",
+        "FROM portfolio p JOIN covenants c ON c.quarter = p.quarter CROSS JOIN funds f\n"
+      ]
+    },
+    {
+      "name": "portfolio_trend",
+      "displayName": "Portfolio leverage and coverage by quarter (portfolio_metrics)",
+      "queryLines": [
+        "SELECT CAST(quarter_end_date AS STRING) AS quarter_end_date, quarter,\n",
+        "       ROUND(MEASURE(portfolio_leverage), 2)          AS portfolio_leverage,\n",
+        "       ROUND(MEASURE(portfolio_interest_coverage), 2) AS portfolio_interest_coverage,\n",
+        "       ROUND(MEASURE(ebitda_ltm_usd_m), 1)            AS ebitda_ltm_usd_m\n",
+        "FROM gold_portfolio_metrics\n",
+        "GROUP BY gold_portfolio_metrics.quarter_end_date, quarter\n",
+        "ORDER BY 1\n"
+      ]
+    },
+    {
+      "name": "covenant_trend",
+      "displayName": "Covenant tests breached or on watch by quarter (covenant_metrics)",
+      "queryLines": [
+        "SELECT CAST(quarter_end_date AS STRING) AS quarter_end_date, quarter, 'Breached' AS result, MEASURE(breached_tests) AS tests\n",
+        "FROM gold_covenant_metrics GROUP BY gold_covenant_metrics.quarter_end_date, quarter\n",
+        "UNION ALL\n",
+        "SELECT CAST(quarter_end_date AS STRING) AS quarter_end_date, quarter, 'Watch: under 10% headroom' AS result, MEASURE(watch_tests) AS tests\n",
+        "FROM gold_covenant_metrics GROUP BY gold_covenant_metrics.quarter_end_date, quarter\n",
+        "ORDER BY 1, result\n"
+      ]
+    },
+    {
+      "name": "covenant_by_company",
+      "displayName": "Covenant tests by company, latest quarter (covenant_metrics)",
+      "queryLines": [
+        "SELECT company_name, fund_name,\n",
+        "       MEASURE(covenant_tests)                AS covenant_tests,\n",
+        "       MEASURE(breached_tests)                AS breached_tests,\n",
+        "       MEASURE(watch_tests)                   AS watch_tests,\n",
+        "       ROUND(MEASURE(min_headroom_pct) * 100, 1) AS tightest_headroom_pct\n",
+        "FROM gold_covenant_metrics\n",
+        "WHERE quarter_end_date = (SELECT MAX(quarter_end_date) FROM gold_covenant_compliance)\n",
+        "GROUP BY company_name, fund_name\n",
+        "ORDER BY tightest_headroom_pct\n"
+      ]
+    },
+    {
+      "name": "fund_kpis",
+      "displayName": "Fund NAV and private holdings multiple (fund_metrics)",
+      "queryLines": [
+        "SELECT fund_name, as_of_date,\n",
+        "       ROUND(MEASURE(total_nav_usd_m), 1)       AS total_nav_usd_m,\n",
+        "       ROUND(MEASURE(pe_market_value_usd_m), 1) AS pe_market_value_usd_m,\n",
+        "       ROUND(MEASURE(pe_cost_basis_usd_m), 1)   AS pe_cost_basis_usd_m,\n",
+        "       ROUND(MEASURE(pe_moic), 2)               AS pe_moic\n",
+        "FROM gold_fund_metrics\n",
+        "GROUP BY fund_name, as_of_date\n",
+        "ORDER BY fund_name\n"
+      ]
+    },
+    {
+      "name": "exposure_kpis",
+      "displayName": "Total credit exposure, latest date (exposure_metrics)",
+      "queryLines": [
+        "SELECT as_of_date,\n",
+        "       MEASURE(funded_exposure_usd_m) * 1000000     AS funded_usd,\n",
+        "       MEASURE(undrawn_commitments_usd_m) * 1000000 AS undrawn_usd,\n",
+        "       ROUND(MEASURE(funded_exposure_usd_m), 1)     AS funded_usd_m,\n",
+        "       ROUND(MEASURE(undrawn_commitments_usd_m), 1) AS undrawn_usd_m,\n",
+        "       ROUND(MEASURE(public_exposure_usd_m), 1)     AS public_usd_m,\n",
+        "       ROUND(MEASURE(private_exposure_usd_m), 1)    AS private_usd_m,\n",
+        "       MEASURE(borrowers)                           AS borrowers,\n",
+        "       MEASURE(open_recon_breaks)                   AS open_recon_breaks\n",
+        "FROM gold_exposure_metrics\n",
+        "WHERE as_of_date = (SELECT MAX(as_of_date) FROM gold_credit_exposure)\n",
+        "GROUP BY as_of_date\n"
+      ]
+    },
+    {
+      "name": "exposure_by_sponsor",
+      "displayName": "Exposure by sponsor against the sponsor limit (exposure_metrics)",
+      "queryLines": [
+        "WITH exposure AS (\n",
+        "  SELECT as_of_date, sponsor_name,\n",
+        "         MEASURE(funded_exposure_usd_m) AS funded_usd_m,\n",
+        "         MEASURE(borrowers)             AS borrowers\n",
+        "  FROM gold_exposure_metrics\n",
+        "  WHERE as_of_date = (SELECT MAX(as_of_date) FROM gold_credit_exposure) AND sponsor_name IS NOT NULL\n",
+        "  GROUP BY as_of_date, sponsor_name\n",
+        ")\n",
+        "SELECT e.sponsor_name, e.borrowers,\n",
+        "       ROUND(e.funded_usd_m, 1)               AS funded_usd_m,\n",
+        "       l.limit_usd_m,\n",
+        "       ROUND(e.funded_usd_m - l.limit_usd_m, 1) AS over_limit_usd_m,\n",
+        "       CASE WHEN e.funded_usd_m > l.limit_usd_m THEN 'Over limit'\n",
+        "            WHEN e.funded_usd_m > l.limit_usd_m * l.warning_pct THEN 'Near limit'\n",
+        "            ELSE 'Within limit' END           AS limit_status\n",
+        "FROM exposure e\n",
+        "CROSS JOIN (SELECT limit_usd_m, warning_pct FROM gold_concentration_limits WHERE scope = 'SPONSOR') l\n",
+        "ORDER BY e.funded_usd_m DESC\n"
+      ]
+    },
+    {
+      "name": "exposure_by_borrower",
+      "displayName": "Exposure by borrower against the borrower limit (exposure_metrics)",
+      "queryLines": [
+        "WITH exposure AS (\n",
+        "  SELECT as_of_date, entity_id, borrower_name, sponsor_name,\n",
+        "         MEASURE(funded_exposure_usd_m)  AS funded_usd_m,\n",
+        "         MEASURE(public_exposure_usd_m)  AS public_usd_m,\n",
+        "         MEASURE(private_exposure_usd_m) AS private_usd_m,\n",
+        "         MEASURE(undrawn_commitments_usd_m) AS undrawn_usd_m\n",
+        "  FROM gold_exposure_metrics\n",
+        "  WHERE as_of_date = (SELECT MAX(as_of_date) FROM gold_credit_exposure)\n",
+        "  GROUP BY as_of_date, entity_id, borrower_name, sponsor_name\n",
+        ")\n",
+        "SELECT e.borrower_name, e.sponsor_name,\n",
+        "       ROUND(COALESCE(e.public_usd_m, 0), 1)  AS public_usd_m,\n",
+        "       ROUND(COALESCE(e.private_usd_m, 0), 1) AS private_usd_m,\n",
+        "       ROUND(e.funded_usd_m, 1)               AS funded_usd_m,\n",
+        "       ROUND(e.undrawn_usd_m, 1)              AS undrawn_usd_m,\n",
+        "       l.limit_usd_m,\n",
+        "       ROUND(e.funded_usd_m - l.limit_usd_m, 1) AS over_limit_usd_m,\n",
+        "       CASE WHEN e.funded_usd_m > l.limit_usd_m THEN 'Over limit'\n",
+        "            WHEN e.funded_usd_m > l.limit_usd_m * l.warning_pct THEN 'Near limit'\n",
+        "            ELSE 'Within limit' END           AS limit_status\n",
+        "FROM exposure e\n",
+        "CROSS JOIN (SELECT limit_usd_m, warning_pct FROM gold_concentration_limits WHERE scope = 'BORROWER') l\n",
+        "ORDER BY e.funded_usd_m DESC\n"
+      ]
+    },
+    {
+      "name": "exposure_trend",
+      "displayName": "Funded exposure by book and date (exposure_metrics)",
+      "queryLines": [
+        "SELECT CAST(as_of_date AS STRING) AS as_of_date, book, ROUND(MEASURE(funded_exposure_usd_m), 1) AS funded_usd_m\n",
+        "FROM gold_exposure_metrics\n",
+        "GROUP BY gold_exposure_metrics.as_of_date, book\n",
+        "ORDER BY 1, book\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "portfolio",
+      "displayName": "Portfolio and covenants",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "portfolio_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Portfolio and covenants\n",
+                "\n",
+                "Every number on this page is a `MEASURE()` on a Unity Catalog metric view: `portfolio_metrics`, `covenant_metrics` and `fund_metrics`. The Portfolio Monitor app and Genie read the same views. Demonstration data, latest quarter unless a chart shows history."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_companies",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "portfolio_kpis",
+                  "fields": [
+                    {
+                      "name": "companies",
+                      "expression": "`companies`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "companies",
+                  "displayName": "Companies"
+                }
+              },
+              "frame": {
+                "title": "Companies",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_ebitda",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "portfolio_kpis",
+                  "fields": [
+                    {
+                      "name": "ebitda_ltm_usd",
+                      "expression": "`ebitda_ltm_usd`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "ebitda_ltm_usd",
+                  "displayName": "Portfolio EBITDA (LTM)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Portfolio EBITDA (LTM)",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_leverage",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "portfolio_kpis",
+                  "fields": [
+                    {
+                      "name": "portfolio_leverage",
+                      "expression": "`portfolio_leverage`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "portfolio_leverage",
+                  "displayName": "Portfolio leverage",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  },
+                  "formatTemplate": "{{ @formatted }}x"
+                }
+              },
+              "frame": {
+                "title": "Portfolio leverage",
+                "showTitle": true,
+                "description": "Total debt / total EBITDA",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_coverage",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "portfolio_kpis",
+                  "fields": [
+                    {
+                      "name": "portfolio_interest_coverage",
+                      "expression": "`portfolio_interest_coverage`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "portfolio_interest_coverage",
+                  "displayName": "Interest coverage",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  },
+                  "formatTemplate": "{{ @formatted }}x"
+                }
+              },
+              "frame": {
+                "title": "Interest coverage",
+                "showTitle": true,
+                "description": "Total EBITDA / total interest",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_action",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "portfolio_kpis",
+                  "fields": [
+                    {
+                      "name": "companies_action_required",
+                      "expression": "`companies_action_required`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "companies_action_required",
+                  "displayName": "Action required"
+                }
+              },
+              "frame": {
+                "title": "Action required",
+                "showTitle": true,
+                "description": "Companies with a breached test",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_breached",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "portfolio_kpis",
+                  "fields": [
+                    {
+                      "name": "breached_tests",
+                      "expression": "`breached_tests`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "breached_tests",
+                  "displayName": "Breached tests"
+                }
+              },
+              "frame": {
+                "title": "Breached tests",
+                "showTitle": true,
+                "description": "Covenant tests in breach",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "leverage_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "portfolio_trend",
+                  "fields": [
+                    {
+                      "name": "quarter_end_date",
+                      "expression": "`quarter_end_date`"
+                    },
+                    {
+                      "name": "portfolio_leverage",
+                      "expression": "`portfolio_leverage`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "quarter_end_date",
+                  "displayName": "Quarter end",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "portfolio_leverage",
+                  "displayName": "Portfolio leverage (x)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Portfolio leverage by quarter",
+                "showTitle": true,
+                "description": "Total debt divided by total LTM EBITDA",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "covenant_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "covenant_trend",
+                  "fields": [
+                    {
+                      "name": "quarter_end_date",
+                      "expression": "`quarter_end_date`"
+                    },
+                    {
+                      "name": "tests",
+                      "expression": "`tests`"
+                    },
+                    {
+                      "name": "result",
+                      "expression": "`result`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "quarter_end_date",
+                  "displayName": "Quarter end",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "tests",
+                  "displayName": "Covenant tests",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "result",
+                  "displayName": "Result",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Breached",
+                        "color": "#C8404F"
+                      },
+                      {
+                        "value": "Watch: under 10% headroom",
+                        "color": "#C98A1B"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "title": "Covenant tests breached or on watch",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "covenant_by_company",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "covenant_by_company",
+                  "fields": [
+                    {
+                      "name": "company_name",
+                      "expression": "`company_name`"
+                    },
+                    {
+                      "name": "fund_name",
+                      "expression": "`fund_name`"
+                    },
+                    {
+                      "name": "covenant_tests",
+                      "expression": "`covenant_tests`"
+                    },
+                    {
+                      "name": "breached_tests",
+                      "expression": "`breached_tests`"
+                    },
+                    {
+                      "name": "watch_tests",
+                      "expression": "`watch_tests`"
+                    },
+                    {
+                      "name": "tightest_headroom_pct",
+                      "expression": "`tightest_headroom_pct`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "company_name",
+                    "displayName": "Company"
+                  },
+                  {
+                    "fieldName": "fund_name",
+                    "displayName": "Fund"
+                  },
+                  {
+                    "fieldName": "covenant_tests",
+                    "displayName": "Tests"
+                  },
+                  {
+                    "fieldName": "breached_tests",
+                    "displayName": "Breached"
+                  },
+                  {
+                    "fieldName": "watch_tests",
+                    "displayName": "Watch"
+                  },
+                  {
+                    "fieldName": "tightest_headroom_pct",
+                    "displayName": "Tightest headroom (%)"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Covenant tests by company",
+                "showTitle": true,
+                "description": "Negative headroom is a breach",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 7,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "fund_kpis",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fund_kpis",
+                  "fields": [
+                    {
+                      "name": "fund_name",
+                      "expression": "`fund_name`"
+                    },
+                    {
+                      "name": "total_nav_usd_m",
+                      "expression": "`total_nav_usd_m`"
+                    },
+                    {
+                      "name": "pe_market_value_usd_m",
+                      "expression": "`pe_market_value_usd_m`"
+                    },
+                    {
+                      "name": "pe_cost_basis_usd_m",
+                      "expression": "`pe_cost_basis_usd_m`"
+                    },
+                    {
+                      "name": "pe_moic",
+                      "expression": "`pe_moic`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "fund_name",
+                    "displayName": "Fund"
+                  },
+                  {
+                    "fieldName": "total_nav_usd_m",
+                    "displayName": "NAV ($M)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "pe_market_value_usd_m",
+                    "displayName": "Private holdings ($M)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "pe_cost_basis_usd_m",
+                    "displayName": "Cost basis ($M)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "pe_moic",
+                    "displayName": "MOIC (x)"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Funds",
+                "showTitle": true,
+                "description": "State Street ABOR snapshot. MOIC is market value of private holdings over cost",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 11,
+            "width": 5,
+            "height": 8
+          }
+        }
+      ]
+    },
+    {
+      "name": "exposure",
+      "displayName": "Total credit exposure",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "exposure_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Total credit exposure\n",
+                "\n",
+                "Public and private books together, from the metric view `exposure_metrics`. Limits come from `concentration_limits` and are joined after the measures are aggregated. The SQL alert on the limit and the Total Exposure page of the app read the same view. Demonstration data."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_funded",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exposure_kpis",
+                  "fields": [
+                    {
+                      "name": "funded_usd",
+                      "expression": "`funded_usd`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "funded_usd",
+                  "displayName": "Funded exposure",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Funded exposure",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_undrawn",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exposure_kpis",
+                  "fields": [
+                    {
+                      "name": "undrawn_usd",
+                      "expression": "`undrawn_usd`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "undrawn_usd",
+                  "displayName": "Undrawn commitments",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Undrawn commitments",
+                "showTitle": true,
+                "description": "Reported separately from funded",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_borrowers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exposure_kpis",
+                  "fields": [
+                    {
+                      "name": "borrowers",
+                      "expression": "`borrowers`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "borrowers",
+                  "displayName": "Borrowers"
+                }
+              },
+              "frame": {
+                "title": "Borrowers",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_open_breaks",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exposure_kpis",
+                  "fields": [
+                    {
+                      "name": "open_recon_breaks",
+                      "expression": "`open_recon_breaks`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "open_recon_breaks",
+                  "displayName": "Open reconciliation breaks"
+                }
+              },
+              "frame": {
+                "title": "Open reconciliation breaks",
+                "showTitle": true,
+                "description": "IBOR against the loan administrator",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "sponsor_exposure",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exposure_by_sponsor",
+                  "fields": [
+                    {
+                      "name": "sponsor_name",
+                      "expression": "`sponsor_name`"
+                    },
+                    {
+                      "name": "funded_usd_m",
+                      "expression": "`funded_usd_m`"
+                    },
+                    {
+                      "name": "limit_status",
+                      "expression": "`limit_status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sponsor_name",
+                  "displayName": "Sponsor",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "funded_usd_m",
+                  "displayName": "Funded exposure ($M)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "limit_status",
+                  "displayName": "Against limit",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Over limit",
+                        "color": "#C8404F"
+                      },
+                      {
+                        "value": "Near limit",
+                        "color": "#C98A1B"
+                      },
+                      {
+                        "value": "Within limit",
+                        "color": "#1B9E91"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "title": "Funded exposure by sponsor",
+                "showTitle": true,
+                "description": "Sum across every borrower the sponsor controls, public and private",
+                "showDescription": true
+              },
+              "annotations": [
+                {
+                  "type": "horizontal-line",
+                  "encodings": {
+                    "y": {
+                      "dataValue": "230",
+                      "dataType": "DOUBLE"
+                    },
+                    "label": {
+                      "value": "Sponsor limit $230M"
+                    },
+                    "color": {
+                      "value": "#C8404F"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "exposure_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exposure_trend",
+                  "fields": [
+                    {
+                      "name": "as_of_date",
+                      "expression": "`as_of_date`"
+                    },
+                    {
+                      "name": "funded_usd_m",
+                      "expression": "`funded_usd_m`"
+                    },
+                    {
+                      "name": "book",
+                      "expression": "`book`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "as_of_date",
+                  "displayName": "As of",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "funded_usd_m",
+                  "displayName": "Funded exposure ($M)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "book",
+                  "displayName": "Book",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Private",
+                        "color": "#A9799F"
+                      },
+                      {
+                        "value": "Public",
+                        "color": "#5E87AF"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "title": "Funded exposure by book",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 5,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "borrower_exposure",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exposure_by_borrower",
+                  "fields": [
+                    {
+                      "name": "borrower_name",
+                      "expression": "`borrower_name`"
+                    },
+                    {
+                      "name": "sponsor_name",
+                      "expression": "`sponsor_name`"
+                    },
+                    {
+                      "name": "public_usd_m",
+                      "expression": "`public_usd_m`"
+                    },
+                    {
+                      "name": "private_usd_m",
+                      "expression": "`private_usd_m`"
+                    },
+                    {
+                      "name": "funded_usd_m",
+                      "expression": "`funded_usd_m`"
+                    },
+                    {
+                      "name": "undrawn_usd_m",
+                      "expression": "`undrawn_usd_m`"
+                    },
+                    {
+                      "name": "limit_usd_m",
+                      "expression": "`limit_usd_m`"
+                    },
+                    {
+                      "name": "over_limit_usd_m",
+                      "expression": "`over_limit_usd_m`"
+                    },
+                    {
+                      "name": "limit_status",
+                      "expression": "`limit_status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "borrower_name",
+                    "displayName": "Borrower"
+                  },
+                  {
+                    "fieldName": "sponsor_name",
+                    "displayName": "Sponsor"
+                  },
+                  {
+                    "fieldName": "public_usd_m",
+                    "displayName": "Public ($M)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "private_usd_m",
+                    "displayName": "Private ($M)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "funded_usd_m",
+                    "displayName": "Funded ($M)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "undrawn_usd_m",
+                    "displayName": "Undrawn ($M)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "limit_usd_m",
+                    "displayName": "Limit ($M)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "over_limit_usd_m",
+                    "displayName": "Over limit ($M)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "limit_status",
+                    "displayName": "Against limit"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Exposure by borrower",
+                "showTitle": true,
+                "description": "Single borrower limit applies to public and private exposure together",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 12,
+            "height": 9
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#F5F7FA",
+        "dark": "#1F272D"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "widgetBorderColor": {
+        "light": "#DDE3EA",
+        "dark": "#2A343C"
+      },
+      "fontColor": {
+        "light": "#1B2733",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#5E87AF",
+        "dark": "#8ACAFF"
+      },
+      "visualizationColors": [
+        "#5E87AF",
+        "#A9799F",
+        "#1B9E91",
+        "#C98A1B",
+        "#C8404F",
+        "#8A93A0"
+      ],
+      "widgetHeaderAlignment": "LEFT"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+resources:
+  # ── AI/BI dashboard ───────────────────────────────────────────────────────
+  # Every dataset is a MEASURE() query on a metric view, so the dashboard, the app and Genie
+  # share one definition of each number. The file is generated: dashboards/build_dashboard.py.
+  dashboards:
+    ironshore_governed_metrics:
+      display_name: "Ironshore | Portfolio Monitor: Governed Metrics"
+      file_path: ../dashboards/portfolio_monitor_dashboard.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      dataset_schema: portfolio_monitor
+      embed_credentials: false  # viewers read with their own Unity Catalog grants

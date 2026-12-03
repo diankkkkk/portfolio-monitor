@@ -1,0 +1,25 @@
+command:
+  - uvicorn
+  - server.app:app
+  - --workers
+  - "1"
+  - --host
+  - 0.0.0.0
+  - --port
+  - "8000"
+
+# valueFrom reads the app resources declared in resources/app.yml, so no workspace-specific
+# id is written here. DATABRICKS_HOST is set by the Apps runtime.
+env:
+  - name: DATABRICKS_APP_NAME
+    value: portfolio-monitor
+  - name: SQL_WAREHOUSE_ID
+    valueFrom: sql-warehouse
+  - name: DATABRICKS_CATALOG
+    value: bank_pmt
+  - name: CREDIT_RISK_SERVING_ENDPOINT
+    valueFrom: credit-risk-endpoint
+  - name: BATCH_SCORING_JOB_ID
+    valueFrom: batch-scoring-job
+  - name: QUANT_ANALYTICS_JOB_ID
+    valueFrom: quant-analytics-job

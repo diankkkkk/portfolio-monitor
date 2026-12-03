@@ -1,0 +1,12 @@
+{
+  "app_name": "portfolio-monitor",
+  "catalog": "bank_pmt",
+  "schema": "portfolio_monitor",
+  "genie_one": true,
+  "capabilities": {
+    "genie": true,
+    "live_model_serving": true,
+    "document_ai": true,
+    "federation": false
+  }
+}

@@ -1,0 +1,13 @@
+resources:
+  # ── Model Serving ─────────────────────────────────────────────────────────
+  # The model must be registered first: setup/setup.sh runs the training job, reads the
+  # version behind the `champion` alias and passes it as credit_risk_model_version.
+  model_serving_endpoints:
+    ironshore_credit_risk_scorer:
+      name: ironshore-credit-risk-scorer
+      config:
+        served_entities:
+          - entity_name: ${var.catalog}.portfolio_monitor.ml_covenant_pressure_model
+            entity_version: ${var.credit_risk_model_version}
+            workload_size: Small
+            scale_to_zero_enabled: true  # about 2.5 minutes to wake

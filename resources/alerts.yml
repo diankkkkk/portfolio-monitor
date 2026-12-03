@@ -1,0 +1,138 @@
+resources:
+  # ── SQL alerts ────────────────────────────────────────────────────────────
+  # Each alert takes its trigger value from MEASURE() on a governed metric view, the same
+  # views the app, Genie and the AI/BI dashboard read.
+  alerts:
+    covenant_breach_alert:
+      display_name: "Ironshore | Covenant Breach"
+      warehouse_id: ${var.warehouse_id}
+      query_text: |
+        SELECT MEASURE(breached_tests) AS breached_tests,
+               MEASURE(companies_in_breach) AS companies_in_breach,
+               MEASURE(critical_breaches) AS critical_breaches
+        FROM ${var.catalog}.portfolio_monitor.gold_covenant_metrics
+        WHERE quarter_end_date = (SELECT MAX(quarter_end_date) FROM ${var.catalog}.portfolio_monitor.gold_covenant_compliance)
+      custom_summary: "{{QUERY_RESULT_VALUE}} covenant tests in breach"
+      custom_description: "A covenant test is in breach in the latest quarter. Review the Covenants page. {{QUERY_RESULT_TABLE}}"
+      evaluation:
+        comparison_operator: GREATER_THAN
+        source:
+          name: breached_tests
+          display: breached_tests
+        threshold:
+          value:
+            double_value: 0
+        notification:
+          notify_on_ok: false
+          subscriptions:
+            - user_email: ${workspace.current_user.userName}
+      schedule:
+        pause_status: UNPAUSED
+        quartz_cron_schedule: "0 0 * * * ?"
+        timezone_id: America/New_York
+
+    covenant_watch_alert:
+      display_name: "Ironshore | Covenant Headroom Watch"
+      warehouse_id: ${var.warehouse_id}
+      query_text: |
+        SELECT MEASURE(watch_tests) AS watch_tests,
+               MEASURE(companies_on_watch) AS companies_on_watch,
+               ROUND(MEASURE(min_headroom_pct) * 100, 1) AS tightest_headroom_pct
+        FROM ${var.catalog}.portfolio_monitor.gold_covenant_metrics
+        WHERE quarter_end_date = (SELECT MAX(quarter_end_date) FROM ${var.catalog}.portfolio_monitor.gold_covenant_compliance)
+      custom_summary: "{{QUERY_RESULT_VALUE}} passing covenant tests under 10 percent headroom"
+      custom_description: "A passing covenant test has less than 10 percent headroom in the latest quarter. Review the Covenants page. {{QUERY_RESULT_TABLE}}"
+      evaluation:
+        comparison_operator: GREATER_THAN
+        source:
+          name: watch_tests
+          display: watch_tests
+        threshold:
+          value:
+            double_value: 0
+        notification:
+          notify_on_ok: false
+          subscriptions:
+            - user_email: ${workspace.current_user.userName}
+      schedule:
+        pause_status: UNPAUSED
+        quartz_cron_schedule: "0 0 * * * ?"
+        timezone_id: America/New_York
+
+    exposure_limit_breach_alert:
+      display_name: "Ironshore | Exposure Concentration Limit Breach"
+      warehouse_id: ${var.warehouse_id}
+      query_text: |
+        WITH latest AS (SELECT MAX(as_of_date) AS d FROM ${var.catalog}.portfolio_monitor.gold_credit_exposure),
+        exposure AS (
+          SELECT 'SPONSOR' AS scope, sponsor_name AS name, MEASURE(funded_exposure_usd_m) AS funded_usd_m
+          FROM ${var.catalog}.portfolio_monitor.gold_exposure_metrics
+          WHERE as_of_date = (SELECT d FROM latest) AND sponsor_name IS NOT NULL GROUP BY sponsor_name
+          UNION ALL
+          SELECT 'BORROWER', borrower_name, MEASURE(funded_exposure_usd_m)
+          FROM ${var.catalog}.portfolio_monitor.gold_exposure_metrics
+          WHERE as_of_date = (SELECT d FROM latest) GROUP BY borrower_name
+        )
+        SELECT COUNT(*) AS limits_breached,
+               ARRAY_JOIN(COLLECT_LIST(CONCAT(e.name, ' ', ROUND(e.funded_usd_m, 1), ' vs ', l.limit_usd_m)), '; ') AS detail
+        FROM exposure e
+        JOIN ${var.catalog}.portfolio_monitor.gold_concentration_limits l ON l.scope = e.scope
+        WHERE e.funded_usd_m >= l.limit_usd_m
+      custom_summary: "Concentration limit breached: {{QUERY_RESULT_VALUE}} borrower or sponsor limits"
+      custom_description: "Funded public plus private exposure is at or over a Charles River concentration limit. Review the Total Exposure page. {{QUERY_RESULT_TABLE}}"
+      evaluation:
+        comparison_operator: GREATER_THAN
+        source:
+          name: limits_breached
+          display: limits_breached
+        threshold:
+          value:
+            double_value: 0
+        notification:
+          notify_on_ok: false
+          subscriptions:
+            - user_email: ${workspace.current_user.userName}
+      schedule:
+        pause_status: UNPAUSED
+        quartz_cron_schedule: "0 0 7 * * ?"
+        timezone_id: America/New_York
+
+    exposure_recon_break_alert:
+      display_name: "Ironshore | Exposure Recon Break Open"
+      warehouse_id: ${var.warehouse_id}
+      query_text: |
+        WITH latest AS (
+          SELECT MAX(as_of_date) AS as_of_date FROM ${var.catalog}.portfolio_monitor.gold_credit_exposure
+        ),
+        governed AS (
+          SELECT MEASURE(open_recon_breaks) AS open_breaks
+          FROM ${var.catalog}.portfolio_monitor.gold_exposure_metrics
+          WHERE as_of_date = (SELECT as_of_date FROM latest)
+        ),
+        detail AS (
+          SELECT ROUND(SUM(ABS(recon_break_usd_m)), 2) AS open_break_usd_m,
+                 MAX(DATEDIFF(CURRENT_DATE(), CAST(opened_at AS DATE))) AS oldest_age_days,
+                 COUNT_IF(assigned_to IS NULL) AS unassigned
+          FROM ${var.catalog}.portfolio_monitor.gold_exposure_recon_breaks
+          WHERE review_status <> 'Resolved' AND as_of_date = (SELECT as_of_date FROM latest)
+        )
+        SELECT g.open_breaks, d.open_break_usd_m, d.oldest_age_days, d.unassigned
+        FROM governed g CROSS JOIN detail d
+      custom_summary: "{{QUERY_RESULT_VALUE}} IBOR vs administrator breaks open"
+      custom_description: "Charles River and State Street disagree on a private facility balance. Review the Total Exposure page. {{QUERY_RESULT_TABLE}}"
+      evaluation:
+        comparison_operator: GREATER_THAN
+        source:
+          name: open_breaks
+          display: open_breaks
+        threshold:
+          value:
+            double_value: 0
+        notification:
+          notify_on_ok: false
+          subscriptions:
+            - user_email: ${workspace.current_user.userName}
+      schedule:
+        pause_status: UNPAUSED
+        quartz_cron_schedule: "0 0 7 * * ?"
+        timezone_id: America/New_York

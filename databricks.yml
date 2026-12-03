@@ -1,0 +1,92 @@
+bundle:
+  name: ironshore-capital-partners-demo
+
+# No hardcoded workspace URL: the host comes from the CLI profile
+# (default `ironshore-capital`, override with DATABRICKS_CONFIG_PROFILE, -p or DATABRICKS_HOST).
+workspace:
+  profile: ironshore-capital
+
+# Every deployable component is in one of these resource files. Objects that have no bundle
+# resource type (metric views, the point-in-time function, column masks, the Genie space) are
+# created by setup/setup.sh and removed by setup/teardown.sh. See MANUAL_DEPLOY.md.
+include:
+  - resources/pipelines.yml
+  - resources/jobs.yml
+  - resources/app.yml
+  - resources/model_serving.yml
+  - resources/alerts.yml
+  - resources/dashboards.yml
+  # Optional intraday stream (Go live), declared per target inside the file (fins-dev only). Without it the
+  # page shows end of day only. setup/README.md, "Intraday stream".
+  - resources/live_stream.yml
+
+# Bundle sync honors .gitignore, and App/.gitignore excludes the built client and the ids file
+# that setup writes. Both must reach the workspace: the first is the frontend, the second lets
+# the app link to its pipeline, dashboard and alerts.
+# Build the client first: cd App/client && npm ci && npm run build
+sync:
+  include:
+    - App/client/build/**
+    - App/runtime-ids.json
+
+variables:
+  catalog:
+    default: bank_pmt
+  warehouse_id:
+    description: SQL warehouse ID (override per environment)
+    default: c0ec05bd6714e7be
+  credit_risk_model_version:
+    description: Version of ml_covenant_pressure_model the endpoint serves (setup.sh passes the champion)
+    default: "1"
+  ai_quarter:
+    description: Quarter whose PDFs the AI enrichment pipeline parses, as it appears in the file names
+    default: Q1_2026
+  # Intraday stream (resources/live_stream.yml, setup/live_stream.py), used only by targets that declare it.
+  live_secret_scope:
+    description: Secret scope for the Zerobus service principal's OAuth client (zerobus-client-id, zerobus-client-secret)
+    default: ironshore-vendor-feeds
+  live_lakebase_project:
+    description: Lakebase Autoscaling project that serves the live tape
+    default: ironshore-vendor-feeds-live
+  live_rows_per_second:
+    description: Messages per second the simulated feed job draws (about 70% are sent)
+    default: "60"
+
+targets:
+  dev:
+    mode: development
+    default: true
+    variables:
+      catalog: bank_pmt
+
+  # FINS demo-guild DEV workspace (fevm-fins-demo.cloud.databricks.com).
+  # Shared catalog bank_pmt; every demo object lives in the gateway-created
+  # bank_pmt.portfolio_monitor schema.
+  fins-dev:
+    mode: development
+    workspace:
+      profile: fins-demo-guild-dev
+    variables:
+      catalog: bank_pmt
+      warehouse_id: d9cffc17706c30bc  # "FINS Demo Apps (DO NOT DELETE)"
+    resources:
+      apps:
+        ironshore_portfolio_monitor:
+          # Gateway-managed telemetry export; kept here so a deploy does not strip it.
+          telemetry_export_destinations:
+            - unity_catalog:
+                logs_table: fins_shared.app_telemetry.otel_logs
+                metrics_table: fins_shared.app_telemetry.otel_metrics
+                traces_table: fins_shared.app_telemetry.otel_spans
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: bank_pmt
+    resources:
+      jobs:
+        ironshore_quarterly_orchestration:
+          schedule:
+            pause_status: UNPAUSED

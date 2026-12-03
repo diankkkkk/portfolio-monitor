@@ -1,0 +1,6 @@
+.pi/
+generated_docs/
+__pycache__/
+*.pyc
+.claude/
+.agents/

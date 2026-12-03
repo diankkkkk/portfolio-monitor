@@ -1,0 +1,187 @@
+{
+ "title": "Ironshore | Fixed Income Analytics",
+ "description": "Duration, yield and credit mix of the three public funds behind the Vendor Data Feed and Security Master pages (SEC N-PORT holdings, derived analytics, simulated ratings and muni scale). Demonstration data.",
+ "serialized_space": {
+  "version": 2,
+  "config": {
+   "sample_questions": [
+    {
+     "id": "09467fe8aaa34874a6c6f628d8a3b9a7",
+     "question": [
+      "What is the duration of FHIGX?"
+     ]
+    },
+    {
+     "id": "2fa4f10ea4d2423ba6e026b8fd677adc",
+     "question": [
+      "Compare duration and yield across the funds"
+     ]
+    },
+    {
+     "id": "88d8a9d61b1d47c1864ec73ea8f66545",
+     "question": [
+      "Duration by asset class in AHITX"
+     ]
+    },
+    {
+     "id": "9945d8eec56a4af0b35fc62f3db2e70c",
+     "question": [
+      "Where is the AAA muni scale today?"
+     ]
+    }
+   ]
+  },
+  "data_sources": {
+   "tables": [
+    {
+     "identifier": "__CATALOG__.portfolio_monitor.vf_gold_fund_analytics",
+     "description": [
+      "One row per fund: fund duration, spread duration, yield estimate, maturity, coupon, IG/HY share. Use for the duration or yield of a fund."
+     ]
+    },
+    {
+     "identifier": "__CATALOG__.portfolio_monitor.vf_gold_fund_holdings",
+     "description": [
+      "One row per fund and security: value, % of NAV and the security analytics (rate and spread duration, yield estimate, rating, asset class). Use for a security's duration or a fund's holdings."
+     ]
+    },
+    {
+     "identifier": "__CATALOG__.portfolio_monitor.vf_gold_funds",
+     "description": [
+      "The three funds (AHITX, FHIGX, AMRMX): N-PORT filing, period, net assets, benchmark."
+     ]
+    },
+    {
+     "identifier": "__CATALOG__.portfolio_monitor.vf_gold_golden_prices",
+     "description": [
+      "Golden copy price of record per security and day, with the vendor chosen and the selection method."
+     ]
+    },
+    {
+     "identifier": "__CATALOG__.portfolio_monitor.vf_gold_issuer_exposure",
+     "description": [
+      "Exposure per issuer and fund."
+     ]
+    },
+    {
+     "identifier": "__CATALOG__.portfolio_monitor.vf_gold_issuer_master",
+     "description": [
+      "One record per issuer: LEI, GLEIF entity, ultimate parent, simulated issuer rating, holdings."
+     ]
+    },
+    {
+     "identifier": "__CATALOG__.portfolio_monitor.vf_gold_security_master_dictionary",
+     "description": [
+      "Data dictionary: every security master field, its logic and whether it is simulated."
+     ]
+    },
+    {
+     "identifier": "__CATALOG__.portfolio_monitor.vf_silver_muni_aaa_scale",
+     "description": [
+      "Simulated AAA municipal yield scale per day and tenor, with the Treasury yield and the muni/Treasury ratio."
+     ]
+    },
+    {
+     "identifier": "__CATALOG__.portfolio_monitor.vf_silver_security_master",
+     "description": [
+      "One row per security (identifiers, coupon, maturity, yield estimate ytm_est, durations dur_rate and dur_spread, simulated ratings, funds holding it)."
+     ]
+    }
+   ]
+  },
+  "instructions": {
+   "text_instructions": [
+    {
+     "id": "a5bce955d8714cdd91949a6feefeda20",
+     "content": [
+      "Data: real SEC N-PORT holdings of three public funds used as stand-in books (AHITX American High-Income Trust, FHIGX Fidelity Municipal Income, AMRMX American Mutual); they are not Ironshore funds with public market data. Durations and yields are DERIVED by the demo from the filing prices; ratings and the AAA muni scale are SIMULATED. Say so when you report them, and say that the funds' published figures may differ.\n",
+      "Fund duration: use fund_analytics.rate_duration (value-weighted over the fixed income holdings). For a fund with no fixed income (AMRMX), say duration does not apply.\n",
+      "Security duration: use fund_holdings (or silver security_master) rate_duration / dur_rate. Find a security by cusip, isin, display_ticker or a case-insensitive match on issuer_name or title. If several match, list them with their durations.\n",
+      "Duration of a group of holdings (asset class, rating, maturity bucket): SUM(rate_duration * value_usd) / SUM(value_usd) from fund_holdings, filtered to is_equity = false. Never average durations without weights.\n",
+      "Contribution to fund duration: rate_duration * value_usd / net_assets_usd from fund_holdings joined to funds on fund_ticker.\n",
+      "Fund tickers are AHITX, FHIGX, AMRMX. Map fund names to tickers: American High-Income or high yield fund = AHITX, Fidelity Municipal Income or muni fund = FHIGX, American Mutual or equity fund = AMRMX.\n",
+      "Round durations and yields to 2 decimals and USD to millions with 1 decimal in the SQL. State the filing period_date.\n"
+     ]
+    }
+   ],
+   "example_question_sqls": [
+    {
+     "id": "13aeeaed4bdf46ed880fc7e021066f9d",
+     "question": [
+      "What is the duration of FHIGX?"
+     ],
+     "sql": [
+      "SELECT fund_ticker, fund_name, period_date, rate_duration, spread_duration, yield_estimate_pct, avg_years_to_maturity\n",
+      "FROM __CATALOG__.portfolio_monitor.vf_gold_fund_analytics\n",
+      "WHERE fund_ticker = 'FHIGX'\n"
+     ]
+    },
+    {
+     "id": "2e5cc33eed6d40f5a58a53c87875b05b",
+     "question": [
+      "Compare duration and yield across the funds"
+     ],
+     "sql": [
+      "SELECT fund_ticker, fund_name, period_date, rate_duration, spread_duration, yield_estimate_pct, investment_grade_pct, high_yield_pct, floating_rate_pct\n",
+      "FROM __CATALOG__.portfolio_monitor.vf_gold_fund_analytics\n",
+      "ORDER BY rate_duration DESC NULLS LAST\n"
+     ]
+    },
+    {
+     "id": "35c66a4e836447df90eb62096e6ac8eb",
+     "question": [
+      "What is the duration of the largest holdings in AHITX?"
+     ],
+     "sql": [
+      "SELECT display_ticker, title, cusip, asset_class, composite_rating, ROUND(value_usd / 1e6, 1) AS value_usd_m, ROUND(pct_nav, 2) AS pct_nav,\n",
+      "       ROUND(rate_duration, 2) AS rate_duration, ROUND(yield_estimate_pct, 2) AS yield_pct\n",
+      "FROM __CATALOG__.portfolio_monitor.vf_gold_fund_holdings\n",
+      "WHERE fund_ticker = 'AHITX' AND NOT is_equity\n",
+      "ORDER BY value_usd DESC\n",
+      "LIMIT 10\n"
+     ]
+    },
+    {
+     "id": "7493f002df5348d8ae50bc503f3432ed",
+     "question": [
+      "Duration by asset class in AHITX"
+     ],
+     "sql": [
+      "SELECT asset_class, ROUND(SUM(value_usd) / 1e6, 1) AS value_usd_m,\n",
+      "       ROUND(SUM(rate_duration * value_usd) / SUM(value_usd), 2) AS rate_duration,\n",
+      "       ROUND(SUM(rate_duration * value_usd) / MAX(f.net_assets_usd), 2) AS contribution_to_fund_duration\n",
+      "FROM __CATALOG__.portfolio_monitor.vf_gold_fund_holdings h\n",
+      "JOIN __CATALOG__.portfolio_monitor.vf_gold_funds f USING (fund_ticker)\n",
+      "WHERE fund_ticker = 'AHITX' AND NOT is_equity\n",
+      "GROUP BY asset_class\n",
+      "ORDER BY value_usd_m DESC\n"
+     ]
+    },
+    {
+     "id": "ba0d9a797ab24a7da56a4851829e0cb5",
+     "question": [
+      "What is the duration of the largest holding in FHIGX?"
+     ],
+     "sql": [
+      "SELECT fund_ticker, display_ticker, title, cusip, asset_class, coupon, maturity_date, ROUND(rate_duration, 2) AS rate_duration,\n",
+      "       ROUND(spread_duration, 2) AS spread_duration, ROUND(yield_estimate_pct, 2) AS yield_pct\n",
+      "FROM __CATALOG__.portfolio_monitor.vf_gold_fund_holdings\n",
+      "WHERE fund_ticker = 'FHIGX' AND NOT is_equity\nORDER BY value_usd DESC\nLIMIT 1\n"
+     ]
+    },
+    {
+     "id": "bb4b03b0fcc04248b68efa914f20353a",
+     "question": [
+      "Where is the AAA muni scale today?"
+     ],
+     "sql": [
+      "SELECT date, tenor, yield_pct, ust_yield_pct, ratio_pct\n",
+      "FROM __CATALOG__.portfolio_monitor.vf_silver_muni_aaa_scale\n",
+      "WHERE date = (SELECT MAX(date) FROM __CATALOG__.portfolio_monitor.vf_silver_muni_aaa_scale)\n",
+      "ORDER BY tenor_years\n"
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <linearGradient id="wave-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0F3B5F"/>
+      <stop offset="50%" style="stop-color:#1A5276"/>
+      <stop offset="100%" style="stop-color:#2E86AB"/>
+    </linearGradient>
+  </defs>
+  <!-- Shield shape -->
+  <path d="M100 10 L180 50 L180 120 Q180 170 100 190 Q20 170 20 120 L20 50 Z" fill="url(#wave-grad)"/>
+  <!-- Wave lines -->
+  <path d="M40 80 Q65 60 90 80 Q115 100 140 80 Q155 68 165 75" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+  <path d="M40 100 Q65 80 90 100 Q115 120 140 100 Q155 88 165 95" fill="none" stroke="rgba(255,255,255,0.7)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M40 120 Q65 100 90 120 Q115 140 140 120 Q155 108 165 115" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="3" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,7 @@
+# Local tools: data and PDF generators, tie-out check, dashboard build. The app's own
+# dependencies are in App/requirements.txt. pdftotext (poppler) must be on PATH for the tie-out.
+pandas<3
+numpy
+pyarrow
+Faker
+reportlab

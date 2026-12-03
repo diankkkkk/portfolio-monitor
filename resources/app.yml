@@ -1,0 +1,38 @@
+resources:
+  # ── Databricks App ────────────────────────────────────────────────────────
+  # Command and environment are in App/app.yaml. After `bundle deploy`, start it with
+  # `databricks bundle run ironshore_portfolio_monitor`.
+  apps:
+    ironshore_portfolio_monitor:
+      name: portfolio-monitor
+      description: "Ironshore Portfolio Monitor: React and FastAPI app on the governed lakehouse"
+      source_code_path: ../App
+      # Genie One and the "You" identity on Platform & Data run on behalf of the signed-in user.
+      user_api_scopes:
+        - sql
+        - dashboards.genie
+        - genie
+      # What the app service principal may use. App/app.yaml reads these with `valueFrom`.
+      # Its Unity Catalog grants (USE and SELECT on the schema) are applied in setup/setup.sh.
+      resources:
+        - name: sql-warehouse
+          description: "Warehouse for the app's queries"
+          sql_warehouse:
+            id: ${var.warehouse_id}
+            permission: CAN_USE
+        - name: credit-risk-endpoint
+          description: "Covenant pressure model, on-demand scoring"
+          serving_endpoint:
+            # Interpolated so the development-mode name prefix resolves
+            name: ${resources.model_serving_endpoints.ironshore_credit_risk_scorer.name}
+            permission: CAN_QUERY
+        - name: batch-scoring-job
+          description: "Run batch scoring from the Credit Risk page"
+          job:
+            id: ${resources.jobs.ironshore_batch_scoring.id}
+            permission: CAN_MANAGE_RUN
+        - name: quant-analytics-job
+          description: "Run stress analytics from the Credit Risk page"
+          job:
+            id: ${resources.jobs.ironshore_quant_analytics.id}
+            permission: CAN_MANAGE_RUN

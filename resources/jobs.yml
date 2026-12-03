@@ -1,0 +1,118 @@
+resources:
+  # ── Lakeflow Jobs (all serverless) ────────────────────────────────────────
+  jobs:
+    ironshore_credit_risk_training:
+      name: "Ironshore | Covenant Pressure Model Training"
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: train_model
+          notebook_task:
+            notebook_path: ../notebooks/credit_risk_training.py
+          environment_key: notebooks
+      environments:
+        - environment_key: notebooks
+          spec:
+            environment_version: "4"
+            dependencies: ["mlflow", "scikit-learn", "matplotlib", "plotly"]
+
+    ironshore_batch_scoring:
+      name: "Ironshore | Batch Credit Risk Scoring"
+      max_concurrent_runs: 1
+      parameters:
+        - name: quarter
+          default: "Q1 2026"  # or ALL
+      tasks:
+        - task_key: batch_score
+          notebook_task:
+            notebook_path: ../notebooks/credit_risk_batch_scoring.py
+            base_parameters:
+              quarter: "{{job.parameters.quarter}}"
+          environment_key: notebooks
+      environments:
+        - environment_key: notebooks
+          spec:
+            environment_version: "4"
+            dependencies: ["mlflow", "scikit-learn", "matplotlib", "plotly"]
+
+    ironshore_quant_analytics:
+      name: "Ironshore | Stress Analytics"
+      max_concurrent_runs: 1
+      parameters:
+        - name: quarter
+          default: "Q1 2026"  # or ALL
+      tasks:
+        - task_key: quant_run
+          notebook_task:
+            notebook_path: ../notebooks/quant_analytics.py
+            base_parameters:
+              quarter: "{{job.parameters.quarter}}"
+          environment_key: notebooks
+      environments:
+        - environment_key: notebooks
+          spec:
+            environment_version: "4"
+            dependencies: ["mlflow", "scikit-learn", "matplotlib", "plotly"]
+
+    # Fetches public market data and simulates the licensed vendor feeds around it (about 3 minutes).
+    # The 21:30 run prices today; the 07:30 run prices through the prior business day.
+    ironshore_vendor_feeds:
+      name: "Ironshore | Vendor Data Feeds"
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      tasks:
+        - task_key: ingest_and_simulate
+          spark_python_task:
+            python_file: ../vendor_feeds/vendor_feeds_job.py
+          environment_key: default
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "2"
+      schedule:
+        quartz_cron_expression: "0 30 7,21 ? * MON-FRI"
+        timezone_id: America/New_York
+        pause_status: UNPAUSED  # set here so a development-mode target keeps it running (07:30 and 21:30 ET, weekdays)
+
+    ironshore_quarterly_orchestration:
+      name: "Ironshore | Quarterly Data Load Orchestration"
+      parameters:
+        - name: quarter
+          default: "Q1 2026"
+      tasks:
+        # Step 1: refresh the lakehouse pipeline (bronze, silver, gold, features)
+        - task_key: refresh_pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.ironshore_lakehouse_pipeline.id}
+            full_refresh: false
+
+        # Step 2a: AI enrichment over the PDFs and commentary (parallel with 2b)
+        - task_key: ai_enrichment
+          depends_on:
+            - task_key: refresh_pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.ironshore_ai_enrichment_pipeline.id}
+            full_refresh: false
+
+        # Step 2b: score every borrower for the quarter (parallel with 2a)
+        - task_key: batch_scoring
+          depends_on:
+            - task_key: refresh_pipeline
+          run_job_task:
+            job_id: ${resources.jobs.ironshore_batch_scoring.id}
+            job_parameters:
+              quarter: "{{job.parameters.quarter}}"
+
+        # Step 3: stress results for the quarter
+        - task_key: quant_analytics
+          depends_on:
+            - task_key: batch_scoring
+          run_job_task:
+            job_id: ${resources.jobs.ironshore_quant_analytics.id}
+            job_parameters:
+              quarter: "{{job.parameters.quarter}}"
+
+      schedule:
+        quartz_cron_expression: "0 0 5 1 1,4,7,10 ?"  # 1 Jan, Apr, Jul, Oct at 05:00
+        timezone_id: America/New_York
+        pause_status: PAUSED

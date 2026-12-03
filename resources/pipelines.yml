@@ -1,0 +1,41 @@
+resources:
+  # ── Lakeflow Spark Declarative Pipelines ──────────────────────────────────
+  pipelines:
+    ironshore_lakehouse_pipeline:
+      name: "Ironshore Capital Partners | Portfolio Monitor Lakehouse"
+      catalog: ${var.catalog}
+      target: portfolio_monitor  # single schema; the layer is a table-name prefix
+      channel: PREVIEW
+      photon: true
+      serverless: true
+      libraries:
+        # Source feeds to bronze, silver, gold and the ML feature table
+        - notebook:
+            path: ../ironshore_lakehouse_pipeline.py
+        # Total credit exposure: public and private books, reconciled to the loan administrator
+        - notebook:
+            path: ../exposure/exposure_pipeline.py
+      configuration:
+        target_catalog: ${var.catalog}
+
+    # Kept apart from the lakehouse pipeline so the AI Function calls never block its refresh.
+    ironshore_ai_enrichment_pipeline:
+      name: "Ironshore Capital Partners | AI Enrichment"
+      catalog: ${var.catalog}
+      target: portfolio_monitor
+      channel: PREVIEW
+      photon: true
+      serverless: true
+      libraries:
+        - file:
+            path: ../ai_enrichment/gold_mgmt_commentary_ai_enriched.sql
+        - file:
+            path: ../ai_enrichment/gold_doc_financial_extractions.sql
+        - file:
+            path: ../ai_enrichment/gold_doc_covenant_extractions.sql
+        - file:
+            path: ../ai_enrichment/gold_doc_commentary_extractions.sql
+      configuration:
+        target_catalog: ${var.catalog}
+        # ai_parse_document and ai_extract run on the packages of this quarter only (42 of 672 PDFs).
+        ai_quarter: ${var.ai_quarter}

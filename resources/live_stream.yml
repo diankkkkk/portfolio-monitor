@@ -1,0 +1,72 @@
+# Vendor Data Feed intraday stream ("Go live" on the Vendor Data Feed page). Optional, per target: it is
+# declared below for the targets that have it (fins-dev). To add a target, copy the block under its name and
+# check Zerobus Ingest and Lakebase are available in its region. setup/live_stream.py then creates what
+# a bundle cannot (the Zerobus service principal and its secrets, the bronze table, the Lakebase project
+# and schema) and writes the ids the app reads. setup/README.md, "Intraday stream".
+#
+#   feed job          simulated vendors -> Lakebase live.ticks (hot path, tens of ms)
+#                                       -> Zerobus Ingest -> vf_bronze_intraday_raw (record, ~5 s)
+#   intraday record   vf_bronze_intraday_raw -> vf_silver_intraday_ticks          micro-batch, every 30 s
+#
+# No message bus. Neither starts on deploy: the app runs the job and starts the pipeline from Go live, and
+# its watchdog stops both after 10 minutes with no viewer or 90 minutes of runtime.
+# Never full-refresh the intraday record pipeline: it would rebuild silver (its table sets
+# pipelines.reset.allowed=false).
+targets:
+  fins-dev:
+    resources:
+      jobs:
+        ironshore_live_feed:
+          name: "Ironshore | Vendor Data Feed: intraday feed (Zerobus and Lakebase)"
+          max_concurrent_runs: 1
+          timeout_seconds: 6000
+          tasks:
+            - task_key: feed
+              spark_python_task:
+                python_file: ../vendor_feeds/live_feed_job.py
+                parameters:
+                  - --catalog=${var.catalog}
+                  - --secret-scope=${var.live_secret_scope}
+                  - --lakebase-endpoint=projects/${var.live_lakebase_project}/branches/production/endpoints/primary
+                  - --rows-per-second=${var.live_rows_per_second}
+              environment_key: feed
+          environments:
+            - environment_key: feed
+              spec:
+                environment_version: "4"
+                dependencies:
+                  - databricks-zerobus-ingest-sdk>=1.0,<2
+                  - psycopg[binary]>=3.2,<4
+
+      pipelines:
+        ironshore_live_intraday_record:
+          name: "Ironshore | Vendor Data Feed: intraday record (bronze to silver)"
+          catalog: ${var.catalog}
+          schema: portfolio_monitor
+          serverless: true
+          # Triggered: the app runs an update every 30 s while the stream is live (development mode would drop
+          # `continuous` anyway). Each update picks up the bronze rows that arrived since its checkpoint.
+          channel: CURRENT
+          root_path: ../vendor_feeds
+          libraries:
+            - file:
+                path: ../vendor_feeds/intraday_record_pipeline.py
+          configuration:
+            ironshore.live.catalog: ${var.catalog}
+
+      # The app runs the job and starts the pipeline. The postgres resource gives its service principal a
+      # Lakebase role; setup/live_stream.py then grants that role SELECT on the live schema.
+      apps:
+        ironshore_portfolio_monitor:
+          resources:
+            - name: live-feed-job
+              description: "Go live: run and cancel the intraday feed job"
+              job:
+                id: ${resources.jobs.ironshore_live_feed.id}
+                permission: CAN_MANAGE_RUN
+            - name: live-lakebase
+              description: "Live tape: Lakebase project of the intraday stream"
+              postgres:
+                branch: projects/${var.live_lakebase_project}/branches/production
+                database: projects/${var.live_lakebase_project}/branches/production/databases/databricks-postgres
+                permission: CAN_CONNECT_AND_CREATE
